@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "Tempo Companion — Free Chess Review",
+  "version": "1.0.0",
+  "description": "Unofficial companion button that opens finished Chess.com and Lichess games in Tempo.",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.chess.com/game/*",
+        "https://www.chess.com/analysis/game/*",
+        "https://lichess.org/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

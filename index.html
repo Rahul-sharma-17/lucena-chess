@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lucena · free chess coach</title>
+<meta name="claude:search" content="Tempo is a free chess coach that runs Stockfish in your browser. Paste a PGN or load recent Chess.com and Lichess games, get every move labelled, plain-language explanations from Dex, personal mistake puzzles, and bot practice.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <button class="icon-btn" id="btnBack" aria-label="Back" hidden><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <div class="brand" id="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20h10M8 20c0-3 1-5 3-7-2 0-4-2-4-5l3-3 1-3 2 1 3 3c2 2 3 4 3 7 0 3-1 5-2 7"/></svg><h1 id="title">Lucena</h1></div>
+  <button class="nav-pill" id="btnScout" type="button" aria-label="Scout Report" aria-pressed="false" title="Scout Report">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>
+    <span class="nav-lbl">Scout</span>
+  </button>
+  <button class="nav-pill" id="btnMistakes" type="button" aria-label="My Mistakes" aria-pressed="false" title="My Mistakes">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1z"/></svg>
+    <span class="nav-lbl">My Mistakes</span>
+    <span class="nav-badge" id="mistakeBadge" hidden>0</span>
+  </button>
+  <button class="icon-btn" id="btnMute" type="button" aria-label="Mute sound" aria-pressed="false" title="Toggle sound"><svg viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>
+  <button class="icon-btn" id="btnCoach" aria-label="Choose your coach"><span class="mini" id="coachMini"></span></button>
+  <button class="icon-btn" id="btnFlip" aria-label="Flip board" hidden><svg viewBox="0 0 24 24"><path d="M7 4v14M7 18l-3-3M7 18l3-3M17 20V6M17 6l-3 3M17 6l3 3"/></svg></button>
+  <button class="icon-btn" id="btnNew" aria-label="Analyze a new game"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+</header>
+
+<main>
+  <!-- ============ LOAD ============ -->
+  <section id="viewLoad" class="loadview" hidden>
+    <div class="hero">
+      <div class="hero-coach"><div class="face big" id="heroFace"></div>
+        <div class="bubble light"><div class="head"><span class="t" id="heroHi">Hey, I’m Dex. Let’s review.</span></div></div></div>
+      <h2>Analyze your game</h2>
+      <p class="lead">Free chess analysis with Stockfish, built right into this page. Every move is labelled and explained in plain language, so you learn the idea behind it. No account, no limits, nothing to pay.</p>
+      <ul class="perks">
+        <li><span>1</span>Paste your PGN or pick from your recent games</li>
+        <li><span>2</span>Stockfish checks every move in your browser</li>
+        <li><span>3</span>Step through with Dex, drill mistakes, and play bots</li>
+      </ul>
+      <p class="affil-note hero-affil">Not affiliated with Chess.com or Lichess.</p>
+    </div>
+    <div class="loadcol">
+      <div class="card stack formcard">
+        <div class="tabs" role="tablist">
+          <button class="tab on" role="tab" id="tabPgn" aria-selected="true">Paste PGN</button>
+          <button class="tab" role="tab" id="tabUser" aria-selected="false">Recent Games</button>
+        </div>
+        <div id="paneUser" class="stack pane-recent" hidden>
+          <div class="plat-seg" role="radiogroup" aria-label="Platform">
+            <button class="plat-btn on" type="button" id="platChessCom" data-platform="chesscom" aria-pressed="true">Chess.com</button>
+            <button class="plat-btn" type="button" id="platLichess" data-platform="lichess" aria-pressed="false">Lichess</button>
+          </div>
+          <div class="feed-form">
+            <input class="grow" type="text" id="cuser" placeholder="Chess.com username" autocapitalize="off" autocomplete="off" spellcheck="false">
+            <button class="btn sm feed-load-btn" id="btnFetch" type="button">Save &amp; Load</button>
+            <button class="icon-btn feed-refresh-btn" id="btnRefreshGames" type="button" aria-label="Refresh recent games" title="Refresh recent games">
+              <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
+            </button>
+          </div>
+          <div class="feed-meta" id="savedHandlesBar" hidden></div>
+          <div id="archiveList" class="row" hidden></div>
+          <div id="gameList" class="gfeed-list"></div>
+        </div>
+        <div id="panePgn" class="stack">
+          <div class="field"><label for="pgnInput">Game PGN</label>
+            <textarea id="pgnInput" spellcheck="false" placeholder="Paste your game here&#10;&#10;On Chess.com: open a game, tap Share, choose PGN, copy.&#10;&#10;1. e4 e5 2. Nf3 Nc6 ..."></textarea></div>
+          <input type="file" id="pgnFile" accept=".pgn,.txt" hidden>
+          <div class="row"><button class="btn" id="btnFile">Open .pgn file</button><button class="btn ghost" id="btnSample">Try a sample game</button></div>
+        </div>
+        <div class="field"><span class="label" id="depthLabel">Analysis depth</span>
+          <div class="seg" role="radiogroup" aria-labelledby="depthLabel">
+            <label><input type="radio" name="depth" value="12"><span>Quick</span></label>
+            <label><input type="radio" name="depth" value="14" checked><span>Balanced</span></label>
+            <label><input type="radio" name="depth" value="16"><span>Deep</span></label>
+          </div>
+          <span class="muted small" id="depthHint">Balanced scans at 80k nodes and verifies critical moments at d18.</span>
+        </div>
+        <div id="loadMsg" class="msg" hidden></div>
+        <div id="progressWrap" class="stack progress-wrap" hidden>
+          <div class="progress"><i id="progressBar"></i></div>
+          <div class="row"><span class="muted small grow" id="progressText"></span><button class="btn ghost sm" id="btnCancel">Cancel</button></div>
+        </div>
+        <button class="btn go" id="btnAnalyze">Analyze game</button>
+      </div>
+      <div class="card stack" id="multiCard" hidden>
+        <h3 style="font-size:17px">Pick a game</h3>
+        <div class="list" id="multiList"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ SHARED STAGE (SUMMARY, REVIEW & MISTAKES) ============ -->
+  <section id="viewStage" class="stage" hidden>
+    <div class="boardcol" id="boardCol">
+      <div class="pstrip" id="pTop"></div>
+      <div class="boardrow">
+        <div class="evalbar" id="evalbar" aria-label="Evaluation"><div class="fill" id="evalFill"></div><span class="et" id="evalTop"></span><span class="eb" id="evalBot"></span><span class="eval-mask" aria-hidden="true">?</span></div>
+        <div class="board" id="board">
+          <div class="squares" id="squares"></div>
+          <div class="layer" id="hlLayer"></div>
+          <div class="layer" id="pieceLayer"></div>
+          <svg class="arrows" id="arrows" viewBox="0 0 100 100"></svg>
+          <div class="layer" id="badgeLayer"></div>
+          <div class="hitlayer" id="hit"></div>
+        </div>
+      </div>
+      <div class="pstrip" id="pBottom"></div>
+    </div>
+
+    <!-- ============ SUMMARY PANEL ============ -->
+    <div id="viewSummary" class="sumpanel" hidden>
+      <div class="coach sumcoach">
+        <div class="face" id="sumFace"></div>
+        <div class="bubble" id="sumBubble"></div>
+      </div>
+      <div class="sumscroll">
+        <div class="card sum-graph-card">
+          <div class="sum-graph-head" id="sumGraphHead" hidden>
+            <div class="sg-toggle" id="sumGraphToggle" role="tablist" aria-label="Chart mode">
+              <button class="sg-btn on" type="button" data-gmode="adv" aria-selected="true">Advantage</button>
+              <button class="sg-btn" type="button" data-gmode="clk" aria-selected="false">Move Time</button>
+            </div>
+            <span class="sum-clk-stat" id="sumClockStat"></span>
+          </div>
+          <svg class="graph" id="sumGraph" viewBox="0 0 600 72" role="img" aria-label="Evaluation graph. Tap to jump to a move."></svg>
+        </div>
+        <div class="card sum-players-card">
+          <div class="players" id="sumPlayers"></div>
+          <div class="ratings" id="sumRatings"></div>
+          <div class="opening" id="sumOpening"></div>
+          <div class="sum-meta-row">
+            <span class="rating-note" id="ratingNote"></span>
+            <span class="save-side" id="saveSideWrap" hidden>
+              <span>Save:</span>
+              <button class="ss-btn" type="button" data-side="w" id="ssWhite" aria-pressed="false">W</button>
+              <button class="ss-btn" type="button" data-side="b" id="ssBlack" aria-pressed="false">B</button>
+            </span>
+          </div>
+        </div>
+        <div class="card sum-counts-card">
+          <div class="counts" id="sumCounts"></div>
+        </div>
+        <div class="card sum-phases-card">
+          <div class="sum-subhead">Precision by phase</div>
+          <div class="phases-grid" id="sumPhases"></div>
+        </div>
+      </div>
+      <div class="sum-cta">
+        <div class="sum-cta-row">
+          <button class="btn go" id="btnStart">Start review</button>
+          <button class="btn share-sum-btn" id="btnShareSummary" type="button" title="Share Summary card">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v13"/></svg>
+            <span>Share</span>
+          </button>
+        </div>
+        <p class="affil-note">Not affiliated with Chess.com or Lichess.</p>
+      </div>
+    </div>
+
+    <!-- ============ REVIEW PANEL ============ -->
+    <div id="viewReview" class="revpanel" hidden>
+      <div class="coach">
+        <div class="face" id="coachFace"></div>
+        <div class="bubble" id="bubble" aria-live="polite"></div>
+      </div>
+      <div class="panel">
+        <div class="freebar" id="freeBar" hidden><span class="small">Your own moves</span><span class="sp"></span><button class="btn" id="fUndo">Undo</button><button class="btn go" id="fBack">Back to game</button></div>
+        <div class="previewbar" id="previewBar" hidden>
+          <span class="pv-label" id="pvLabel">Showing engine line · Esc</span>
+          <span class="sp"></span>
+          <button class="pv-ctrl" id="pvPrev" type="button" aria-label="Previous preview move">‹</button>
+          <button class="pv-ctrl" id="pvPlay" type="button" aria-label="Pause preview">❚❚</button>
+          <button class="pv-ctrl" id="pvNext" type="button" aria-label="Next preview move">›</button>
+          <button class="pv-exit" id="pvExit" type="button">Exit</button>
+        </div>
+
+        <!-- Inline Play From Here bot panel -->
+        <div class="card playbot-panel" id="playBotBar" hidden>
+          <div class="pb-head">
+            <span class="pb-title">Play from here</span>
+            <span class="pb-status" id="pbStatus">Ready</span>
+            <button class="btn sm pb-ret" id="pbReturn" type="button">Return to review</button>
+          </div>
+          <div class="pb-cfg">
+            <div class="pb-side" role="radiogroup" aria-label="Play as">
+              <button class="pb-sbtn on" type="button" id="pbWhite" data-pbside="w" aria-pressed="true">White</button>
+              <button class="pb-sbtn" type="button" id="pbBlack" data-pbside="b" aria-pressed="false">Black</button>
+            </div>
+            <select id="pbPreset" aria-label="Bot strength">
+              <option value="adaptive" selected>Adaptive (~1400)</option>
+              <option value="casual">Casual (~1000)</option>
+              <option value="club" selected>Club (~1400)</option>
+              <option value="strong">Strong (~1800)</option>
+              <option value="master">Master (~2200)</option>
+              <option value="max">Max Engine</option>
+            </select>
+            <button class="btn go sm pb-start" id="pbStart" type="button">Start</button>
+          </div>
+          <div class="pb-moves" id="pbMoves" aria-label="Played moves"></div>
+          <div class="pb-actions">
+            <button class="btn sm" id="pbPeek" type="button" aria-pressed="false">Peek eval</button>
+            <button class="btn sm" id="pbHint" type="button">Hint</button>
+            <button class="btn sm" id="pbUndo" type="button">Takeback</button>
+            <button class="btn sm" id="pbRestart" type="button">Restart</button>
+            <button class="btn sm pb-analyze" id="pbAnalyze" type="button">Analyze line</button>
+          </div>
+        </div>
+
+        <div class="moves" id="moves" role="list" aria-label="Moves"></div>
+        <div class="card graph-card" id="graphCard"><svg class="graph" id="miniGraph" viewBox="0 0 600 66" aria-label="Evaluation graph"></svg></div>
+        <div class="controls" id="revControls">
+          <button class="btn" id="bFirst" aria-label="First position"><svg viewBox="0 0 24 24"><path d="M6 5v14M18 5l-9 7 9 7z"/></svg></button>
+          <button class="btn" id="bPrev" aria-label="Previous move"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <button class="btn" id="bNext2" aria-label="Next move"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+          <button class="btn" id="bLast" aria-label="Last position"><svg viewBox="0 0 24 24"><path d="M18 5v14M6 5l9 7-9 7z"/></svg></button>
+          <button class="btn go" id="bNext">Next</button>
+        </div>
+        <div class="actions actions-6" id="revActions">
+          <button class="btn" id="aBest" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 19L19 5M19 5h-8M19 5v8"/></svg>Best move</button>
+          <button class="btn" id="aKey" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.700 19.400l1.200-6L3.400 9.300l6-.7z"/></svg>Key moves</button>
+          <button class="btn" id="aRetry"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4"/></svg>Retry</button>
+          <button class="btn" id="btnPlayHere" title="Play from here vs bot"><svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>Play here</button>
+          <button class="btn" id="aFlip"><svg viewBox="0 0 24 24"><path d="M7 4v14M7 18l-3-3M7 18l3-3M17 20V6M17 6l-3 3M17 6l3 3"/></svg>Flip</button>
+          <button class="btn" id="aSummary"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Summary</button>
+        </div>
+        <div class="card lines-drawer" id="linesDrawer">
+          <div class="lines-head">
+            <button class="lines-toggle" id="linesToggle" type="button" aria-expanded="false" aria-controls="linesBody">
+              <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+              <span id="linesTitle">Engine lines</span>
+            </button>
+            <button class="btn lines-multi" id="btnMultiPv" type="button" aria-pressed="false" title="Show top engine arrows">Top lines</button>
+            <button class="btn lines-deeper" id="btnDeeper" type="button">Go deeper</button>
+          </div>
+          <div class="lines-body" id="linesBody" hidden>
+            <div class="lines" id="lines"></div>
+          </div>
+        </div>
+        <p class="affil-note panel-affil">Not affiliated with Chess.com or Lichess.</p>
+      </div>
+    </div>
+
+    <!-- ============ MY MISTAKES PANEL ============ -->
+    <div id="viewMistakes" class="mispanel" hidden>
+      <div class="coach miscoach">
+        <div class="face" id="misFace"></div>
+        <div class="bubble" id="misBubble" aria-live="polite"></div>
+      </div>
+
+      <!-- List view -->
+      <div class="mis-list-wrap" id="misListWrap">
+        <div class="mstats" id="mStats">
+          <div class="mstat"><span class="mv-num" id="msDue">0</span><span class="mv-lbl">Due Today</span></div>
+          <div class="mstat"><span class="mv-num" id="msMastered">0</span><span class="mv-lbl">Mastered</span></div>
+          <div class="mstat"><span class="mv-num" id="msAcc">—</span><span class="mv-lbl" id="msStreak">Accuracy · 0 streak</span></div>
+        </div>
+        <div class="mfilters">
+          <select id="mTheme" aria-label="Filter by theme"><option value="all">All themes</option></select>
+          <button class="btn sm m-due-btn" id="mDueOnly" type="button" aria-pressed="false">Due only</button>
+          <select id="mSort" aria-label="Sort puzzles">
+            <option value="due">Sort: Due</option>
+            <option value="recency">Sort: Recent</option>
+            <option value="box">Sort: Box</option>
+          </select>
+        </div>
+        <div class="card mlist" id="mList" role="list" aria-label="Saved mistake puzzles"></div>
+        <div class="mis-cta">
+          <button class="btn go" id="btnStartDue" type="button">Start due session</button>
+          <p class="affil-note">Not affiliated with Chess.com or Lichess.</p>
+        </div>
+      </div>
+
+      <!-- Active puzzle mode -->
+      <div class="mis-pz-wrap" id="misPzWrap" hidden>
+        <div class="card pz-meta-card">
+          <div class="pz-meta-row">
+            <span class="pz-theme" id="pzTheme">Tactic</span>
+            <span class="pz-prog" id="pzProg">1 / 1</span>
+            <span class="pz-box" id="pzBox">Box 1</span>
+          </div>
+          <div class="pz-game" id="pzGame"></div>
+          <div class="pz-hint-box" id="pzHintBox" hidden></div>
+        </div>
+        <div class="pz-actions">
+          <button class="btn" id="pzHint" type="button">Hint</button>
+          <button class="btn" id="pzBack" type="button">Back to list</button>
+          <button class="btn go" id="pzNext" type="button">Next puzzle</button>
+        </div>
+        <p class="affil-note panel-affil">Not affiliated with Chess.com or Lichess.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ SCOUT REPORT ============ -->
+  <section id="viewScout" class="scoutview" hidden>
+    <div class="scout-top card">
+      <div class="scout-title-wrap">
+        <div class="face scout-face" id="scoutFace"></div>
+        <div>
+          <h2>Scout Report</h2>
+          <p class="muted small scout-sub">Instant patterns from your last 25 games — no waiting for Stockfish.</p>
+        </div>
+      </div>
+      <div class="scout-controls">
+        <div class="plat-seg scout-plat" role="radiogroup" aria-label="Scout platform">
+          <button class="plat-btn on" type="button" id="scChessCom" data-scplat="chesscom" aria-pressed="true">Chess.com</button>
+          <button class="plat-btn" type="button" id="scLichess" data-scplat="lichess" aria-pressed="false">Lichess</button>
+        </div>
+        <div class="feed-form scout-form">
+          <input class="grow" type="text" id="scUser" placeholder="Username" autocapitalize="off" autocomplete="off" spellcheck="false">
+          <button class="btn go sm scout-run" id="btnRunScout" type="button">Run Scout</button>
+          <button class="icon-btn feed-refresh-btn" id="btnScoutRefresh" type="button" aria-label="Refresh Scout Report" title="Refresh report">
+            <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div id="scMsg" class="card scout-msg" hidden></div>
+    <div id="scContent" class="scout-grid" hidden>
+      <div class="scout-overview" id="scOverview"></div>
+      <div class="scout-openings">
+        <div class="card scout-card">
+          <h3 class="scout-h">Strongest openings</h3>
+          <div class="op-list" id="scBestOpen"></div>
+        </div>
+        <div class="card scout-card">
+          <h3 class="scout-h">Leakiest openings</h3>
+          <div class="op-list" id="scWorstOpen"></div>
+        </div>
+      </div>
+      <div class="card scout-card scout-clock-card" id="scClockCard"></div>
+    </div>
+    <p class="affil-note scout-affil">Not affiliated with Chess.com or Lichess.</p>
+  </section>
+</main>
+
+<!-- ============ SHARE CARD MODAL ============ -->
+<div class="sharemodal" id="shareModal" hidden>
+  <div class="sheet share-sheet" role="dialog" aria-label="Share card">
+    <div class="sheet-head">
+      <h3 id="shareTitle">Share Moment</h3>
+      <button class="icon-btn" id="shareClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="share-preview">
+      <canvas id="shareCanvas" width="1080" height="1080"></canvas>
+    </div>
+    <div class="share-opts">
+      <div class="sg-toggle share-fmt" role="radiogroup" aria-label="Card format">
+        <button class="sg-btn on" type="button" id="shSquare" data-shfmt="square" aria-pressed="true">Square (1080×1080)</button>
+        <button class="sg-btn" type="button" id="shLand" data-shfmt="landscape" aria-pressed="false">Landscape (1200×675)</button>
+      </div>
+      <label class="sh-anon"><input type="checkbox" id="shAnon"><span>Anonymize names</span></label>
+    </div>
+    <div class="share-actions">
+      <span class="share-toast" id="shareToast" aria-live="polite"></span>
+      <button class="btn" id="btnShareCopy" type="button">Copy Image</button>
+      <button class="btn go" id="btnShareDl" type="button">Download PNG</button>
+    </div>
+  </div>
+</div>
+
+<div class="coachpick" id="coachPick" hidden>
+  <div class="sheet" role="dialog" aria-label="Choose your coach">
+    <div class="sheet-head"><h3>Choose your coach</h3><button class="icon-btn" id="coachClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="coachgrid" id="coachGrid"></div>
+    <input type="file" id="coachFile" accept="image/*" hidden>
+  </div>
+</div>
+
+<div class="status" id="status"><i></i><span>Stockfish 19</span></div>
+
+<script src="chess.js"></script>
+<script src="coaches.js"></script>
+<script src="review.js"></script>
+<script src="explain.js"></script>
+<script src="engine.js"></script>
+<script src="sound.js"></script>
+<script src="pieces.js"></script>
+<script src="gameFeed.js"></script>
+<script src="mistakeDeck.js"></script>
+<script src="playBot.js"></script>
+<script src="clockAnalysis.js"></script>
+<script src="shareCard.js"></script>
+<script src="scoutReport.js"></script>
+<script src="deepLink.js"></script>
+<script src="evalCache.js"></script>
+<script src="analyzer.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
