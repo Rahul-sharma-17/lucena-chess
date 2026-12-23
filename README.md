@@ -10,7 +10,7 @@ Opening `index.html` directly won't enable multi-threaded Stockfish because `Sha
 node serve.js
 ```
 
-Then open `http://localhost:5173`. If those headers aren't present, it falls back to single-threaded Stockfish.
+Then open `https://lucena-chess.pages.dev/`. If those headers aren't present, it falls back to single-threaded Stockfish.
 
 To run the accuracy and rating math checks:
 
