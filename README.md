@@ -50,4 +50,3 @@ Host it free:
 
 Credits: Stockfish 19 (GPL-3.0, stockfish.js lite single-thread build), chess.js (BSD), Lichess chess-openings (CC0).
 Win% and accuracy formulas are the open Lichess ones. Label thresholds follow Chess.com's public help page.
->>>>>>> 3797e12 (Rename README to Markdown and configure language stats)
