@@ -40,7 +40,6 @@ Everything runs client-side with no build step or backend:
 ## Credits
 
 Uses [Stockfish](https://stockfishchess.org/), [chess.js](https://github.com/jhlywa/chess.js), and the [Lichess Tablebase API](https://tablebase.lichess.ovh/). Not affiliated with Chess.com or Lichess.
-=======
 Chess game review (free, runs entirely in the browser)
 
 Host it free:
