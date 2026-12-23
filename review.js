@@ -651,13 +651,21 @@
         }
 
         if (!allowsMate) {
+                    const matDiff = material(p.fen).diff * (m.color === "w" ? 1 : -1);
+          const notAlreadyWon =
+            wpSecond != null
+              ? wpSecond < THRESHOLDS.BRILLIANT_MAX_WIN_BEFORE
+              : wpBest < THRESHOLDS.BRILLIANT_MAX_WIN_BEFORE ||
+                (bestMateDist != null && matDiff <= 2);
+
           const brilliantEligible =
             m.piece !== "k" &&
             notForced &&
             !q.over &&
-            wpBest < THRESHOLDS.BRILLIANT_MAX_WIN_BEFORE &&
+            notAlreadyWon &&
             wpAfter >= THRESHOLDS.BRILLIANT_MIN_WIN_AFTER &&
             (isTop || winDrop <= THRESHOLDS.BRILLIANT_MAX_DROP);
+
 
           let isBrilliant = false;
           if (brilliantEligible) {
