@@ -2932,19 +2932,8 @@ body.in-mistakes .mispanel { order: 1; }
 }
 
 /* =====================================================================
-   Zero-Scroll Mobile Review Layout & Bubble-Foot Fix
+   Zero-Scroll Mobile Review Layout (Fixed Coach Height, No Idea Row)
    ===================================================================== */
-
-/* Prevent .tip from ever getting crushed into a narrow column at any width */
-.bubble-foot {
-  flex-wrap: wrap;
-}
-.bubble-foot .tip {
-  flex: 1 1 180px;
-}
-.btn-idea-tog {
-  display: none;
-}
 
 @media (max-width: 559px) {
   .brand {
@@ -2953,7 +2942,6 @@ body.in-mistakes .mispanel { order: 1; }
 }
 
 @media (max-width: 979px) {
-  /* Reclaim vertical room on mobile review */
   body.in-review .top {
     height: 44px;
   }
@@ -2973,25 +2961,31 @@ body.in-mistakes .mispanel { order: 1; }
     display: contents;
   }
 
-  /* 1. Compact Coach strip at the top */
+  /* 1. Fixed-height Coach card — board never shifts between 1-line and 3-line moves */
   body.in-review #viewReview > .coach {
     order: 1;
     gap: 8px;
-    min-height: 0;
-    align-items: flex-start;
+    height: 114px;
+    min-height: 114px;
+    max-height: 114px;
+    align-items: center;
   }
   body.in-review #viewReview > .coach .face {
-    width: 44px;
-    height: 44px;
-    margin-top: 2px;
+    width: 46px;
+    height: 46px;
+    margin-top: 0;
   }
   body.in-review #viewReview .bubble {
-    min-height: 0;
+    height: 114px;
+    min-height: 114px;
+    max-height: 114px;
     padding: 8px 10px;
     gap: 4px;
     border-radius: 12px;
+    overflow: hidden;
   }
   body.in-review #viewReview .bubble .head {
+    flex: none;
     font-size: 13.5px;
     gap: 6px;
   }
@@ -3001,65 +2995,37 @@ body.in-mistakes .mispanel { order: 1; }
     font-size: 9.5px;
   }
   body.in-review #viewReview .bubble .sub {
-    font-size: 12px;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    font-size: 12.5px;
     line-height: 1.32;
+    scrollbar-width: none;
   }
-
-  /* Clean full-width footer: controls on row 1, Idea expands full-width underneath */
+  body.in-review #viewReview .bubble .sub::-webkit-scrollbar {
+    display: none;
+  }
   body.in-review #viewReview .bubble-foot {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-    margin-top: 2px;
-    padding-top: 5px;
-  }
-  body.in-review #viewReview .bubble-foot.only-btn {
+    flex: none;
+    flex-direction: row;
+    align-items: center;
+    margin-top: auto;
     padding-top: 4px;
+    border-top: 1px solid var(--line);
   }
   body.in-review #viewReview .bubble-btns {
-    order: 1;
     display: flex;
     align-items: center;
     gap: 5px;
     width: 100%;
   }
   body.in-review #viewReview .btn-dex-play {
-    display: none; /* already available in #revActions below */
+    display: none; /* already in #revActions below */
   }
   body.in-review #viewReview .btn-show-moves {
     margin-left: auto;
-    min-height: 26px;
+    min-height: 24px;
     padding: 0 10px;
-  }
-  body.in-review #viewReview .btn-idea-tog {
-    display: inline-flex;
-    align-items: center;
-    min-height: 26px;
-    padding: 0 8px;
-    border-radius: 6px;
-    border: 1px solid rgba(242, 184, 75, 0.38);
-    background: rgba(242, 184, 75, 0.12);
-    color: #F5CE7A;
-    font-family: var(--font-display);
-    font-size: 11px;
-    font-weight: 700;
-    white-space: nowrap;
-  }
-  body.in-review #viewReview .btn-idea-tog[aria-expanded="true"] {
-    background: rgba(242, 184, 75, 0.24);
-    color: #FFFFFF;
-  }
-  body.in-review #viewReview .bubble-foot .tip {
-    order: 2;
-    display: none;
-    flex: none;
-    padding-top: 5px;
-    border-top: 1px solid var(--line);
-    font-size: 12px;
-    line-height: 1.35;
-  }
-  body.in-review #viewReview .bubble-foot.idea-open .tip {
-    display: block;
   }
 
   /* 2. Active mode banners right above the board */
@@ -3068,12 +3034,12 @@ body.in-mistakes .mispanel { order: 1; }
     order: 2;
   }
 
-  /* 3. Board centered and height-capped so Coach + Board + Controls fit in 1 screen */
+  /* 3. Board centered and capped so Coach + Board + Controls fit in 1 screen */
   body.in-review #boardCol {
     order: 3;
     width: 100%;
-    max-width: min(100%, 560px, calc(100vh - 245px));
-    max-width: min(100%, 560px, calc(100dvh - 245px));
+    max-width: min(100%, 560px, calc(100vh - 252px));
+    max-width: min(100%, 560px, calc(100dvh - 252px));
     margin: 0 auto;
     gap: 4px;
   }
@@ -3089,7 +3055,7 @@ body.in-mistakes .mispanel { order: 1; }
     width: 20px;
   }
 
-  /* 4. Sticky transport bar locked right below the board at thumb reach */
+  /* 4. Sticky transport bar locked right below the board */
   body.in-review #revControls {
     order: 4;
     position: sticky;
@@ -3106,22 +3072,12 @@ body.in-mistakes .mispanel { order: 1; }
     order: 4;
   }
 
-  /* 5–9. Secondary review tools cleanly below the fold */
-  body.in-review #moves {
-    order: 5;
-  }
-  body.in-review #revActions {
-    order: 6;
-  }
-  body.in-review #graphCard {
-    order: 7;
-  }
-  body.in-review #linesDrawer {
-    order: 8;
-  }
-  body.in-review .panel-affil {
-    order: 9;
-  }
+  /* 5–9. Secondary review tools below the fold */
+  body.in-review #moves { order: 5; }
+  body.in-review #revActions { order: 6; }
+  body.in-review #graphCard { order: 7; }
+  body.in-review #linesDrawer { order: 8; }
+  body.in-review .panel-affil { order: 9; }
 }
 
 @media (max-width: 599px) {

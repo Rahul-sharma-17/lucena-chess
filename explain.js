@@ -1,4 +1,4 @@
-/* Coach explanations: turns verified board state and search lines into plain, accurate chess coaching.
+/* Coach explanations: turns verified board state and search lines into concise, accurate chess coaching.
    Pure logic. Works in the browser and in Node. Needs review.js (as R) and chess.js (as Chess). */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./review.js'));
@@ -23,7 +23,7 @@
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
   const b = (s) => '<b>' + escHtml(s) + '</b>';
-  const pct = (x) => Math.round(x) + '%';
+  const capFirst = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
 
   function sqToRC(sq) {
     if (!sq || sq.length < 2) return null;
@@ -41,10 +41,7 @@
     return board[r][c] || null;
   }
   function boardOf(Chess, fen) {
-    try {
-      const g = new Chess(fen);
-      return g.board();
-    } catch (e) { return null; }
+    try { return new Chess(fen).board(); } catch (e) { return null; }
   }
   function cloneBoard(board) {
     return board.map((row) => row.map((cell) => (cell ? { type: cell.type, color: cell.color } : null)));
@@ -106,7 +103,7 @@
     } catch (e) { return 0; }
   }
 
-  /* ---------- material phrasing ---------- */
+  /* ---------- material & eval phrasing ---------- */
   function words(gain) {
     if (gain >= 8.5) return 'a queen';
     if (gain >= 4.5) return 'a rook';
@@ -129,10 +126,26 @@
     if (off >= 1.5) return 'material';
     return 'a pawn';
   }
-  function evalWord(e) { // from the mover's point of view, as a phrase
+  function evalWord(e) {
     if (e == null) return 'unclear';
-    if (e >= 90) return 'winning'; if (e >= 70) return 'clearly better'; if (e >= 58) return 'a bit better'; if (e >= 42) return 'about equal';
-    if (e >= 30) return 'a bit worse'; if (e >= 10) return 'clearly worse'; return 'losing';
+    if (e >= 90) return 'winning';
+    if (e >= 70) return 'clearly better';
+    if (e >= 58) return 'slightly better';
+    if (e >= 42) return 'equal';
+    if (e >= 30) return 'slightly worse';
+    if (e >= 10) return 'clearly worse';
+    return 'losing';
+  }
+  function materialDiffFor(board, color) {
+    let diff = 0;
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = board[r][c];
+        if (!p || p.type === 'k') continue;
+        diff += (p.color === color ? 1 : -1) * VAL[p.type];
+      }
+    }
+    return diff;
   }
 
   /* ---------- board geometry & attack verification ---------- */
@@ -159,9 +172,7 @@
       const ar = Math.abs(dr), ac = Math.abs(dc);
       return (ar === 2 && ac === 1) || (ar === 1 && ac === 2);
     }
-    if (t === 'k') {
-      return Math.abs(dr) <= 1 && Math.abs(dc) <= 1;
-    }
+    if (t === 'k') return Math.abs(dr) <= 1 && Math.abs(dc) <= 1;
     const ar = Math.abs(dr), ac = Math.abs(dc);
     const isOrth = dr === 0 || dc === 0;
     const isDiag = ar === ac;
@@ -182,8 +193,7 @@
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
         const p = board[r][c];
-        if (!p || p.color !== byColor) continue;
-        if (pieceAttacksSq(board, r, c, p, trc.r, trc.c)) return true;
+        if (p && p.color === byColor && pieceAttacksSq(board, r, c, p, trc.r, trc.c)) return true;
       }
     }
     return false;
@@ -196,8 +206,7 @@
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
         const p = board[r][c];
-        if (!p || p.color !== byColor) continue;
-        if (pieceAttacksSq(board, r, c, p, trc.r, trc.c)) {
+        if (p && p.color === byColor && pieceAttacksSq(board, r, c, p, trc.r, trc.c)) {
           out.push({ piece: p.type, color: p.color, square: rcToSq(r, c), r, c });
         }
       }
@@ -239,25 +248,21 @@
     return out;
   }
 
-  /* Returns [dr, dc] direction of absolute pin if piece at (pr, pc) is pinned to its own King, else null */
   function absPinRay(board, pr, pc, color) {
     const king = findKing(board, color);
     if (!king) return null;
-    const dr = pr - king.r;
-    const dc = pc - king.c;
+    const dr = pr - king.r, dc = pc - king.c;
     if (dr === 0 && dc === 0) return null;
     const isOrth = dr === 0 || dc === 0;
     const isDiag = Math.abs(dr) === Math.abs(dc);
     if (!isOrth && !isDiag) return null;
     const sr = dr === 0 ? 0 : (dr > 0 ? 1 : -1);
     const sc = dc === 0 ? 0 : (dc > 0 ? 1 : -1);
-    // No blockers between King and piece
     let r = king.r + sr, c = king.c + sc;
     while (r !== pr || c !== pc) {
       if (at(board, r, c)) return null;
       r += sr; c += sc;
     }
-    // First occupied piece beyond (pr, pc) must be enemy slider aligned with this ray
     const opp = oppOf(color);
     r = pr + sr; c = pc + sc;
     while (r >= 0 && r < 8 && c >= 0 && c < 8) {
@@ -271,13 +276,11 @@
     return null;
   }
 
-  /* Check whether `defColor` has a piece (other than the piece on `targetSq`) that can legally recapture on `targetSq` */
   function isDefendedOnBoard(board, targetSq, defColor, attackerFromSq) {
     const trc = sqToRC(targetSq);
     if (!trc) return false;
     const atkColor = oppOf(defColor);
     const arc = attackerFromSq ? sqToRC(attackerFromSq) : null;
-    // Simulate attacker landing on targetSq when verifying King recapture legality
     let sim = null;
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
@@ -302,8 +305,7 @@
           const dr = trc.r - r, dc = trc.c - c;
           const sr = dr === 0 ? 0 : (dr > 0 ? 1 : -1);
           const sc = dc === 0 ? 0 : (dc > 0 ? 1 : -1);
-          const sameLine = (sr === pin[0] && sc === pin[1]) || (sr === -pin[0] && sc === -pin[1]);
-          if (sameLine) return true;
+          if ((sr === pin[0] && sc === pin[1]) || (sr === -pin[0] && sc === -pin[1])) return true;
         }
       }
     }
@@ -324,12 +326,37 @@
     return true;
   }
 
+  function isDefendedByPawn(board, r, c, color) {
+    const pr = color === 'w' ? r + 1 : r - 1;
+    for (const dc of [-1, 1]) {
+      const p = at(board, pr, c + dc);
+      if (p && p.color === color && p.type === 'p') return true;
+    }
+    return false;
+  }
+
+  function isKnightOutpost(board, r, c, color) {
+    const rank = 8 - r;
+    const inZone = c >= 2 && c <= 5 && (color === 'w' ? (rank >= 4 && rank <= 6) : (rank >= 3 && rank <= 5));
+    if (!inZone || !isDefendedByPawn(board, r, c, color)) return false;
+    const opp = oppOf(color);
+    const startR = color === 'w' ? 0 : r + 1;
+    const endR = color === 'w' ? r - 1 : 7;
+    for (let rr = startR; rr <= endR; rr++) {
+      for (const dc of [-1, 1]) {
+        const p = at(board, rr, c + dc);
+        if (p && p.color === opp && p.type === 'p') return false;
+      }
+    }
+    return true;
+  }
+
+  /* Strict pin detection: skips bogus pawn-to-rook "pins" and defended high-value pinners */
   function findPinsFromSquare(board, pinnerSq, mover, beforeBoard) {
     const rc = sqToRC(pinnerSq);
     if (!rc) return [];
     const pinner = at(board, rc.r, rc.c);
-    if (!pinner || pinner.color !== mover) return [];
-    if (!'brq'.includes(pinner.type)) return [];
+    if (!pinner || pinner.color !== mover || !'brq'.includes(pinner.type)) return [];
     const opp = oppOf(mover);
     const dirs = pinner.type === 'r' ? DIRS_ORTH : pinner.type === 'b' ? DIRS_DIAG : DIRS_ALL;
     const pins = [];
@@ -347,10 +374,17 @@
             if (p.color !== opp) break;
             const second = p;
             const secondSq = rcToSq(r, c);
-            const isAbs = second.type === 'k';
-            const isRel = (second.type === 'q' || second.type === 'r') && VAL[second.type] > VAL[first.type];
+            const isAbs = second.type === 'k' && (
+              first.type !== 'p' ||
+              attacksFromSquare(board, firstSq, first).length > 0 ||
+              attackersGeo(board, firstSq, mover).length >= 2
+            );
+            const isRel =
+              (second.type === 'q' || second.type === 'r') &&
+              first.type !== 'p' &&
+              VAL[second.type] > VAL[first.type] &&
+              (VAL[pinner.type] < VAL[second.type] || !isDefendedOnBoard(board, secondSq, opp, pinnerSq));
             if (isAbs || isRel) {
-              // Confirm no identical pre-existing pin along this exact ray from mover
               let existed = false;
               if (beforeBoard) {
                 const frc = sqToRC(firstSq), src = sqToRC(secondSq);
@@ -396,7 +430,6 @@
     const opp = oppOf(mover);
     const out = [];
     for (const [dr, dc] of DIRS_ALL) {
-      // Walk backward from vacated square to find a friendly sliding piece
       let br = vrc.r - dr, bc = vrc.c - dc;
       let slider = null, sliderSq = null;
       while (br >= 0 && br < 8 && bc >= 0 && bc < 8) {
@@ -414,7 +447,6 @@
         br -= dr; bc -= dc;
       }
       if (!slider) continue;
-      // Walk forward from vacated square on afterBoard to find the first enemy piece exposed on this ray
       let fr = vrc.r + dr, fc = vrc.c + dc;
       while (fr >= 0 && fr < 8 && fc >= 0 && fc < 8) {
         const p = afterBoard[fr][fc];
@@ -424,9 +456,7 @@
             const isCheck = p.type === 'k';
             const defended = isCheck ? false : isDefendedOnBoard(afterBoard, targetSq, opp, sliderSq);
             const isValuable = 'nbrq'.includes(p.type) && (
-              p.type === 'q' ||
-              VAL[p.type] > VAL[slider.type] ||
-              !defended
+              p.type === 'q' || VAL[p.type] > VAL[slider.type] || !defended
             );
             if (isCheck || isValuable) {
               out.push({
@@ -456,8 +486,7 @@
       const r = king.r + dir * step;
       if (r < 0 || r > 7) continue;
       for (let dc = -1; dc <= 1; dc++) {
-        const c = king.c + dc;
-        const p = at(board, r, c);
+        const p = at(board, r, king.c + dc);
         if (p && p.color === color && p.type === 'p') count++;
       }
     }
@@ -486,6 +515,64 @@
     return color === 'w' ? field.replace(/[^KQ]/g, '') : field.replace(/[^kq]/g, '');
   }
 
+  function filePawnCounts(board, col, mover) {
+    let own = 0, opp = 0;
+    for (let r = 0; r < 8; r++) {
+      const p = board[r][cIndex(col)];
+      if (p && p.type === 'p') {
+        if (p.color === mover) own++; else opp++;
+      }
+    }
+    return { own, opp };
+  }
+  function cIndex(col) { return col; }
+
+  function detectConnectedRooks(beforeBoard, afterBoard, fromRC, mover) {
+    const backRow = mover === 'w' ? 7 : 0;
+    if (fromRC.r !== backRow) return false;
+    const rooks = [];
+    for (let c = 0; c < 8; c++) {
+      const p = afterBoard[backRow][c];
+      if (p && p.color === mover && p.type === 'r') rooks.push(c);
+    }
+    if (rooks.length < 2) return false;
+    const c1 = rooks[0], c2 = rooks[rooks.length - 1];
+    if (fromRC.c <= c1 || fromRC.c >= c2) return false;
+    for (let c = c1 + 1; c < c2; c++) {
+      if (afterBoard[backRow][c]) return false;
+    }
+    return true;
+  }
+
+  function detectDefendedThreat(beforeBoard, afterBoard, mv, movedPiece, mover) {
+    const opp = oppOf(mover);
+    const toRC = sqToRC(mv.to);
+    if (!toRC) return null;
+    let best = null;
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const sq = rcToSq(r, c);
+        if (sq === mv.to || sq === mv.from) continue;
+        const p = afterBoard[r][c];
+        if (!p || p.color !== mover || p.type === 'k') continue;
+        if (!pieceAttacksSq(afterBoard, toRC.r, toRC.c, movedPiece, r, c)) continue;
+        const bp = beforeBoard[r][c];
+        if (!bp || bp.color !== mover || bp.type !== p.type) continue;
+        const atks = attackersGeo(beforeBoard, sq, opp);
+        if (!atks.length) continue;
+        const wasDef = isDefendedOnBoard(beforeBoard, sq, mover, null);
+        const minAtk = Math.min(...atks.map((a) => (a.piece === 'k' ? 0 : VAL[a.piece])));
+        const defCountBefore = attackersGeo(beforeBoard, sq, mover).length;
+        if (!wasDef || minAtk < VAL[p.type] || atks.length > defCountBefore) {
+          if (!best || VAL[p.type] > VAL[best.piece]) {
+            best = { piece: p.type, square: sq };
+          }
+        }
+      }
+    }
+    return best;
+  }
+
   function emptyFacts() {
     return {
       move: null,
@@ -506,17 +593,23 @@
       develop: false,
       center: false,
       capture: null,
-      promote: null
+      promote: null,
+      wasInCheck: false,
+      defends: null,
+      matDiff: 0,
+      isEndgame: false,
+      positional: {}
     };
   }
 
-  /* ---------- board-state tactical analyzer ---------- */
+  /* ---------- board-state tactical + positional analyzer ---------- */
   function analyzeTactics(Chess, beforeFen, afterFen, move, bestPv, replyPv) {
     const out = emptyFacts();
     if (!Chess || !beforeFen) return out;
-    let beforeChess, afterChess, mv;
+    let beforeChess, afterChess, mv, wasInCheck = false;
     try {
       beforeChess = new Chess(beforeFen);
+      wasInCheck = beforeChess.in_check();
       const parsed = parseMoveInput(move);
       if (parsed) {
         mv = typeof parsed === 'string' ? beforeChess.move(parsed, { sloppy: true }) : beforeChess.move(parsed);
@@ -539,9 +632,11 @@
     const fromRC = sqToRC(mv.from);
     if (!toRC || !fromRC) return out;
 
-    // Verify piece ownership on destination square after move
     const movedPiece = at(afterBoard, toRC.r, toRC.c);
     if (!movedPiece || movedPiece.color !== mover) return out;
+
+    out.wasInCheck = wasInCheck;
+    out.matDiff = materialDiffFor(beforeBoard, mover);
 
     out.move = {
       san: mv.san,
@@ -557,7 +652,8 @@
     };
     if (mv.captured) {
       const capSq = mv.flags.includes('e') ? mv.to[0] + mv.from[1] : mv.to;
-      out.capture = { piece: mv.captured, square: capSq };
+      const capWasDefended = isDefendedOnBoard(beforeBoard, capSq, opp, mv.from);
+      out.capture = { piece: mv.captured, square: capSq, wasDefended: capWasDefended };
     }
     if (mv.promotion) out.promote = mv.promotion;
 
@@ -574,9 +670,8 @@
       out.center = true;
     }
 
-    // 3. Escape (moved piece left a square where it was attacked by a strictly lower-value piece or undefended)
-    if (!mv.captured && mv.piece !== 'k' && !beforeChess.in_check()) {
-      // beforeChess already moved; use beforeBoard directly
+    // 3. Escape
+    if (!mv.captured && mv.piece !== 'k' && !wasInCheck) {
       const threats = attackersGeo(beforeBoard, mv.from, opp);
       if (threats.length) {
         const minAtk = Math.min(...threats.map((a) => (a.piece === 'k' ? 0 : VAL[a.piece])));
@@ -587,13 +682,11 @@
       }
     }
 
-    // 4. Hanging pieces belonging to mover in afterFen (strictly verified via legal captures & legal recaptures)
+    // 4. Hanging pieces belonging to mover in afterFen
     if (!afterChess.in_checkmate()) {
       const bySquare = new Map();
       let legalCaps = [];
-      try {
-        legalCaps = afterChess.moves({ verbose: true }).filter((x) => x.captured);
-      } catch (e) { legalCaps = []; }
+      try { legalCaps = afterChess.moves({ verbose: true }).filter((x) => x.captured); } catch (e) { legalCaps = []; }
       for (const cap of legalCaps) {
         const capSq = cap.flags.includes('e') ? cap.to[0] + cap.from[1] : cap.to;
         const crc = sqToRC(capSq);
@@ -608,15 +701,12 @@
           const h = new Chess(afterFen);
           const applied = h.move(cap);
           if (!applied) continue;
-          const recaps = h.moves({ verbose: true }).filter((r) => r.to === cap.to && r.captured);
-          defended = recaps.length > 0;
+          defended = h.moves({ verbose: true }).some((r) => r.to === cap.to && r.captured);
         } catch (e) { continue; }
 
         const victimVal = VAL[cap.captured];
         const atkVal = cap.piece === 'k' ? 0 : VAL[cap.piece];
-        let gain = 0;
-        if (!defended) gain = victimVal;
-        else if (atkVal < victimVal) gain = victimVal - atkVal;
+        const gain = !defended ? victimVal : (atkVal < victimVal ? victimVal - atkVal : 0);
         if (gain <= 0) continue;
 
         const entry = {
@@ -640,32 +730,30 @@
       );
     }
 
-    // 5. Attacks & Fork created by the moved piece (also include castled rook landing square if castled)
+    // 5. Attacks & Fork
     const activeSquares = [mv.to];
     let rookTo = null;
     if (out.castle === 'kingside') rookTo = mover === 'w' ? 'f1' : 'f8';
     else if (out.castle === 'queenside') rookTo = mover === 'w' ? 'd1' : 'd8';
     if (rookTo) activeSquares.push(rookTo);
 
-    const movedHits = attacksFromSquare(afterBoard, mv.to, movedPiece).map((h) => {
-      const defended = h.piece === 'k' ? false : isDefendedOnBoard(afterBoard, h.square, opp, mv.to);
-      return { piece: h.piece, square: h.square, defended };
-    });
+    const movedHits = attacksFromSquare(afterBoard, mv.to, movedPiece).map((h) => ({
+      piece: h.piece,
+      square: h.square,
+      defended: h.piece === 'k' ? false : isDefendedOnBoard(afterBoard, h.square, opp, mv.to)
+    }));
     const qualTargets = movedHits.filter((h) => {
       if (h.piece === 'k') return true;
       if (movedPiece.type === 'k') return !h.defended;
       return VAL[h.piece] > VAL[movedPiece.type] || !h.defended;
     }).sort((a, b2) => (TARGET_RANK[b2.piece] - TARGET_RANK[a.piece]) || (Number(a.defended) - Number(b2.defended)));
     out.attacks = qualTargets;
-    if (qualTargets.length >= 2 && qualTargets.some((t) => t.piece !== 'p')) {
-      out.fork = {
-        by: movedPiece.type,
-        bySquare: mv.to,
-        targets: qualTargets
-      };
+    const movedIsHung = out.hanging.some((h) => h.wasMoved && h.gain >= 2);
+    if (!movedIsHung && qualTargets.length >= 2 && qualTargets.some((t) => t.piece !== 'p')) {
+      out.fork = { by: movedPiece.type, bySquare: mv.to, targets: qualTargets };
     }
 
-    // 6. Pins (absolute & relative) created by the moved piece (or castled rook)
+    // 6. Pins
     const pins = [];
     for (const sq of activeSquares) {
       for (const pn of findPinsFromSquare(afterBoard, sq, mover, beforeBoard)) pins.push(pn);
@@ -673,7 +761,7 @@
     pins.sort((a, b2) => (Number(b2.absolute) - Number(a.absolute)) || (TARGET_RANK[b2.target] - TARGET_RANK[a.target]));
     out.pin = pins;
 
-    // 7. Discovered attack / check (vacated mv.from; also vacated en passant pawn square)
+    // 7. Discovered attack / check
     const vacated = [mv.from];
     if (mv.flags.includes('e')) vacated.push(mv.to[0] + mv.from[1]);
     const disc = [];
@@ -710,9 +798,9 @@
       const backRow = mover === 'w' ? 7 : 0;
       const onWing = myAfterKing.c <= 2 || myAfterKing.c >= 5;
       if (myAfterKing.r === backRow && onWing) {
-        const beforeShield = shieldPawnCount(beforeBoard, myBeforeKing, mover);
-        const afterShield = shieldPawnCount(afterBoard, myAfterKing, mover);
-        if (afterShield < beforeShield) shieldExposed = true;
+        if (shieldPawnCount(afterBoard, myAfterKing, mover) < shieldPawnCount(beforeBoard, myBeforeKing, mover)) {
+          shieldExposed = true;
+        }
       }
     }
     out.kingSafety = {
@@ -726,7 +814,7 @@
       kingZoneAttackers: kingZoneAttackerCount(afterBoard, myAfterKing, opp)
     };
 
-    // 9. Passed pawns belonging to mover in afterFen
+    // 9. Endgame check & passed pawns
     let nonPawnMinorMajor = 0;
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
@@ -735,6 +823,8 @@
       }
     }
     const isEndgame = nonPawnMinorMajor <= 6;
+    out.isEndgame = isEndgame;
+
     const passers = [];
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
@@ -751,16 +841,7 @@
         const wasPassedAtFrom = pushed && hasPawnPassed(beforeBoard, fromRC.r, fromRC.c, mover);
         const isNew = pushed ? !wasPassedAtFrom : !wasPassedSame;
         const notable = pushed || (isNew && (advanced || isEndgame)) || (advanced && (isEndgame || (mover === 'w' ? rank >= 6 : rank <= 3)));
-        passers.push({
-          square: sq,
-          rank,
-          file: FILES[c],
-          color: mover,
-          advanced,
-          pushed,
-          isNew,
-          notable
-        });
+        passers.push({ square: sq, rank, file: FILES[c], color: mover, advanced, pushed, isNew, notable });
       }
     }
     passers.sort((a, b2) =>
@@ -770,39 +851,111 @@
     );
     out.passedPawn = passers;
 
-    // 10. PV material gain & forced mate threats
+    // 10. Defending a threatened piece
+    if (!mv.captured && !wasInCheck) {
+      out.defends = detectDefendedThreat(beforeBoard, afterBoard, mv, movedPiece, mover);
+    }
+
+    // 11. Positional motifs (strictly verified from board state)
+    const pos = {};
+    if (movedPiece.type === 'r' && !out.castle) {
+      const rank = 8 - toRC.r;
+      if ((mover === 'w' ? rank === 7 : rank === 2) && fromRC.r !== toRC.r) pos.seventhRank = true;
+      if (fromRC.c !== toRC.c) {
+        const fc = filePawnCounts(afterBoard, toRC.c, mover);
+        if (fc.own === 0 && fc.opp === 0) pos.openFile = FILES[toRC.c];
+        else if (fc.own === 0 && fc.opp > 0) pos.halfOpenFile = FILES[toRC.c];
+      }
+    }
+    if (movedPiece.type === 'n' && !mv.captured && isKnightOutpost(afterBoard, toRC.r, toRC.c, mover)) {
+      pos.outpost = mv.to;
+    }
+    if (movedPiece.type === 'b' && !mv.captured && mv.from[1] === back) {
+      const fianSq = mover === 'w' ? ['b2', 'g2'] : ['b7', 'g7'];
+      if (fianSq.includes(mv.to)) pos.fianchetto = mv.to;
+    }
+    if (movedPiece.type !== 'r' && !out.castle && detectConnectedRooks(beforeBoard, afterBoard, fromRC, mover)) {
+      pos.connectsRooks = true;
+    }
+    if (movedPiece.type === 'p' && !mv.captured) {
+      // Pawn kicking an enemy piece
+      const kicked = movedHits.find((h) => 'nbrq'.includes(h.piece));
+      if (kicked) pos.kicks = { piece: kicked.piece, square: kicked.square };
+      // Pawn challenging a center pawn
+      const centerHit = movedHits.find((h) => h.piece === 'p' && 'cdef'.includes(h.square[0]) && '45'.includes(h.square[1]));
+      if (centerHit) pos.pawnBreak = { square: mv.to, targetSquare: centerHit.square };
+      // Pawn reinforcing a friendly center pawn
+      const dir = mover === 'w' ? -1 : 1;
+      for (const dc of [-1, 1]) {
+        const ar = toRC.r + dir, ac = toRC.c + dc;
+        const ally = at(afterBoard, ar, ac);
+        const asq = rcToSq(ar, ac);
+        if (ally && ally.color === mover && ally.type === 'p' && asq && 'de'.includes(asq[0]) && '45'.includes(asq[1])) {
+          pos.reinforces = asq;
+        }
+      }
+      // Luft for castled king
+      if (myAfterKing && !pos.kicks && !pos.pawnBreak) {
+        const backRow = mover === 'w' ? 7 : 0;
+        const startPawnRow = mover === 'w' ? 6 : 1;
+        const oneStep = Math.abs(toRC.r - fromRC.r) === 1;
+        const sameWing = Math.abs(toRC.c - myAfterKing.c) <= 1;
+        if (myAfterKing.r === backRow && (myAfterKing.c <= 2 || myAfterKing.c >= 5) && fromRC.r === startPawnRow && oneStep && sameWing) {
+          pos.luft = true;
+        }
+      }
+    }
+    if (isEndgame && movedPiece.type === 'k' && !out.castle && !wasInCheck) {
+      const dBefore = Math.hypot(fromRC.r - 3.5, fromRC.c - 3.5);
+      const dAfter = Math.hypot(toRC.r - 3.5, toRC.c - 3.5);
+      if (dAfter < dBefore - 0.3) pos.kingCentralize = true;
+    }
+    if (mv.captured && fromRC.c !== toRC.c && mv.piece === 'p') {
+      const fc = filePawnCounts(afterBoard, fromRC.c, mover);
+      if (fc.own === 0) pos.openedFile = FILES[fromRC.c];
+    }
+    out.positional = pos;
+
+    // 12. PV material gain & forced mate threats
     const bestLine = normalizeLine(bestPv);
     const replyLine = normalizeLine(replyPv);
-    const pvBestGain = bestLine ? -safeNetSacrifice(Chess, beforeFen, bestLine) : 0;
-    const pvAgainstGain = replyLine ? -safeNetSacrifice(Chess, afterFen, replyLine) : 0;
-    out.pvGain = { best: pvBestGain, against: pvAgainstGain };
+    out.pvGain = {
+      best: bestLine ? -safeNetSacrifice(Chess, beforeFen, bestLine) : 0,
+      against: replyLine ? -safeNetSacrifice(Chess, afterFen, replyLine) : 0
+    };
 
     const forMover = bestLine && bestLine.mate != null && bestLine.mate > 0 ? bestLine.mate : 0;
     const againstMover = replyLine && replyLine.mate != null && replyLine.mate > 0 ? replyLine.mate : 0;
     const moverForces = replyLine && replyLine.mate != null && replyLine.mate < 0 ? Math.abs(replyLine.mate) : 0;
     if (isCheckmate || forMover > 0 || againstMover > 0 || moverForces > 0) {
-      const bestMateSan = forMover && bestLine && bestLine.pv && bestLine.pv[0] ? sanOf(Chess, beforeFen, bestLine.pv[0]) : null;
-      const againstMateSan = againstMover && replyLine && replyLine.pv && replyLine.pv[0] ? sanOf(Chess, afterFen, replyLine.pv[0]) : null;
-      const kind = isCheckmate ? 'checkmate' : againstMover > 0 ? 'against' : moverForces > 0 ? 'forces' : 'for';
-      out.mateThreat = { kind, forMover, againstMover, moverForces, bestMateSan, againstMateSan };
+      out.mateThreat = {
+        kind: isCheckmate ? 'checkmate' : againstMover > 0 ? 'against' : moverForces > 0 ? 'forces' : 'for',
+        forMover,
+        againstMover,
+        moverForces,
+        bestMateSan: forMover && bestLine && bestLine.pv && bestLine.pv[0] ? sanOf(Chess, beforeFen, bestLine.pv[0]) : null,
+        againstMateSan: againstMover && replyLine && replyLine.pv && replyLine.pv[0] ? sanOf(Chess, afterFen, replyLine.pv[0]) : null
+      };
     }
 
     return out;
   }
 
-  /* ---------- phrase helpers strictly driven by verified facts ---------- */
-  function tacticPhrase(t, actorPoss, victimPoss) {
+  /* ---------- concise, human-sounding tactical & positional phrasing ---------- */
+  function tacticPhrase(t, actorPoss, victimPoss, ctx) {
     if (!t || !t.move) return null;
     const m = t.move;
+    const pos = t.positional || {};
     const own = actorPoss === 'your' ? 'your ' : actorPoss;
     const vic = victimPoss === 'your' ? 'your ' : victimPoss === 'the' ? 'the ' : victimPoss;
+    const prevMove = ctx && ctx.prevMove ? ctx.prevMove : null;
+    const isRecapture = Boolean(prevMove && m.captured && prevMove.to === m.to && prevMove.captured);
 
     if (t.kingSafety.isCheckmate) return 'delivers checkmate';
     if (t.mateThreat && t.mateThreat.moverForces > 0) {
-      const whose = actorPoss === 'your' ? 'your ' : actorPoss === 'the ' ? 'the ' : actorPoss;
       return t.mateThreat.moverForces === 1
-        ? 'forces checkmate on ' + whose + 'next move'
-        : 'forces checkmate in ' + b(t.mateThreat.moverForces) + ' more moves';
+        ? 'sets up unstoppable checkmate next move'
+        : 'forces checkmate in ' + b(t.mateThreat.moverForces) + ' moves';
     }
     if (t.discovered.length && t.discovered[0].isCheck) {
       const d = t.discovered[0];
@@ -812,9 +965,9 @@
     if (t.fork) {
       const t0 = t.fork.targets[0], t1 = t.fork.targets[1];
       if (t0.piece === 'k') {
-        return 'checks ' + vic + 'king on ' + b(t0.square) + ' and attacks ' + vic + NAME[t1.piece] + ' on ' + b(t1.square);
+        return 'checks ' + vic + 'king and attacks ' + vic + NAME[t1.piece] + ' on ' + b(t1.square);
       }
-      return 'attacks ' + vic + NAME[t0.piece] + ' on ' + b(t0.square) + ' and ' + vic + NAME[t1.piece] + ' on ' + b(t1.square) + ' at once';
+      return 'forks ' + vic + NAME[t0.piece] + ' on ' + b(t0.square) + ' and ' + vic + NAME[t1.piece] + ' on ' + b(t1.square);
     }
     if (t.pin.length) {
       const pn = t.pin[0];
@@ -822,21 +975,90 @@
     }
     if (t.discovered.length) {
       const d = t.discovered[0];
-      return 'uncovers an attack from ' + own + NAME[d.by] + ' on ' + b(d.bySquare) + ' against ' + vic + NAME[d.target] + ' on ' + b(d.targetSquare);
+      return 'unleashes a discovered attack on ' + vic + NAME[d.target] + ' on ' + b(d.targetSquare);
     }
-    if (t.castle) return 'castles ' + t.castle + ' to shelter ' + own + 'king';
-    if (t.capture) return 'takes ' + vic + NAME[t.capture.piece] + ' on ' + b(t.capture.square);
-    if (t.promote) return 'promotes to ' + art(NAME[t.promote]) + ' on ' + b(m.to);
-    if (t.passedPawn.length && t.passedPawn[0].pushed) return 'pushes ' + own + 'passed pawn to ' + b(t.passedPawn[0].square);
-    if (t.kingSafety.isCheck) return 'gives check and forces a reply';
+    if (t.promote) return 'promotes to ' + art(NAME[t.promote]);
+    if (t.castle) return 'tucks ' + own + 'king to safety and activates the rook';
+
+    // Escaping or blocking check
+    if (t.wasInCheck) {
+      if (m.piece === 'k') return 'steps ' + own + 'king out of check';
+      if (m.captured) return 'eliminates the checking ' + NAME[m.captured] + ' on ' + b(m.to);
+      return 'blocks the check on ' + b(m.to);
+    }
+
+    // Meaningful capture phrasing (skip robotic "takes the X on Y")
+    if (t.capture) {
+      if (isRecapture) {
+        if (pos.openedFile) return 'recaptures and opens the ' + b(pos.openedFile + '-file');
+        return 'recaptures on ' + b(m.to) + (t.matDiff >= 2 ? ' and keeps the material lead' : '');
+      }
+      if (!t.capture.wasDefended && VAL[t.capture.piece] >= 1) {
+        return 'wins the undefended ' + NAME[t.capture.piece] + ' on ' + b(t.capture.square);
+      }
+      if (VAL[t.capture.piece] > VAL[m.origPiece]) {
+        return 'wins ' + gainWords(VAL[t.capture.piece] - VAL[m.origPiece], t.capture.piece, m.origPiece) + ' on ' + b(t.capture.square);
+      }
+      if (m.origPiece === 'q' && t.capture.piece === 'q') {
+        return t.matDiff >= 2 ? 'trades queens to simplify the extra material' : 'forces a queen trade on ' + b(m.to);
+      }
+      if (VAL[t.capture.piece] === VAL[m.origPiece] && t.matDiff >= 2) {
+        return 'trades off ' + NAME[t.capture.piece] + 's to simplify your material edge';
+      }
+      if (pos.openedFile) return 'captures on ' + b(m.to) + ' and opens the ' + b(pos.openedFile + '-file');
+      if (t.passedPawn.some((pp) => pp.isNew && pp.notable)) {
+        return 'captures on ' + b(m.to) + ' and creates a passed pawn';
+      }
+      return 'trades on ' + b(m.to);
+    }
+
+    // Passed pawn push
+    if (t.passedPawn.length && t.passedPawn[0].pushed) {
+      return 'pushes the passed pawn to ' + b(t.passedPawn[0].square);
+    }
+
+    // Check
+    if (t.kingSafety.isCheck) return 'gives check and seizes the initiative';
+
+    // Rook invasions & open files
+    if (pos.seventhRank) return 'invades the 7th rank with ' + own + 'rook';
+    if (pos.openFile) return 'claims the open ' + b(pos.openFile + '-file');
+    if (pos.halfOpenFile) return 'lines up the rook on the half-open ' + b(pos.halfOpenFile + '-file');
+
+    // Outpost & fianchetto
+    if (pos.outpost) return 'plants ' + own + 'knight on a strong outpost on ' + b(pos.outpost);
+    if (pos.fianchetto) return 'fianchettoes the bishop onto the long diagonal';
+
+    // Defending a threatened piece (optionally while developing)
+    if (t.defends) {
+      return (t.develop ? 'develops the ' + NAME[m.piece] + ' and ' : '') +
+        'defends ' + own + NAME[t.defends.piece] + ' on ' + b(t.defends.square);
+    }
+
+    // Kicking an enemy piece or central pawn break
+    if (pos.kicks) return 'drives back ' + vic + NAME[pos.kicks.piece] + ' on ' + b(pos.kicks.square);
+    if (pos.pawnBreak) return 'challenges the center against ' + b(pos.pawnBreak.targetSquare);
+
+    // Attacking a high-value or loose piece
     const bigAttack = t.attacks.find((a) => a.piece !== 'p');
-    if (bigAttack) return 'attacks ' + vic + NAME[bigAttack.piece] + ' on ' + b(bigAttack.square);
-    if (t.escape) return 'moves ' + own + NAME[m.origPiece] + ' out of danger';
-    if (t.develop) return 'develops ' + own + NAME[m.piece] + ' into the game';
-    if (t.center) return 'claims central space on ' + b(m.to);
+    if (bigAttack) return 'puts pressure on ' + vic + NAME[bigAttack.piece] + ' on ' + b(bigAttack.square);
+
+    // Escape from threat
+    if (t.escape) return 'moves the ' + NAME[m.origPiece] + ' to safety';
+
+    // Reinforcing center pawn, connecting rooks, endgame king, luft
+    if (pos.reinforces) return 'reinforces the ' + b(pos.reinforces) + ' pawn';
+    if (pos.connectsRooks) return 'develops the ' + NAME[m.piece] + ' and connects the rooks';
+    if (pos.kingCentralize) return 'activates the king toward the center for the endgame';
+    if (pos.luft) return 'gives ' + own + 'king breathing room';
+
+    // Standard development / center
+    if (t.develop) return 'develops the ' + NAME[m.piece] + ' toward active squares';
+    if (t.center) return 'fights for central control';
+
     if (t.attacks.length) {
       const a = t.attacks[0];
-      return 'attacks ' + vic + NAME[a.piece] + ' on ' + b(a.square);
+      return 'targets the loose ' + NAME[a.piece] + ' on ' + b(a.square);
     }
     return null;
   }
@@ -889,9 +1111,7 @@
     return null;
   }
 
-  function capFirst(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; }
-
-  /* ---------- deterministic coach wording ---------- */
+  /* ---------- concise coach wording (1-2 sharp sentences, zero boilerplate) ---------- */
   function why(Chess, game, results, i, opening) {
     if (!game || !Array.isArray(game.moves) || !Array.isArray(game.pos) || !Array.isArray(results)) {
       return { title: null, body: '', tip: '', facts: emptyFacts() };
@@ -900,11 +1120,11 @@
     if (!m || !p || !q || !r) {
       return { title: null, body: '', tip: '', facts: emptyFacts() };
     }
+    const prevMove = i > 0 ? game.moves[i - 1] : null;
     const pLines = Array.isArray(p.lines) ? p.lines : [];
     const qLines = Array.isArray(q.lines) ? q.lines : [];
     const opp = SIDE[oppOf(m.color)];
     const oppPoss = opp + "'s ";
-    const prev = i > 0 ? results[i - 1] : null;
     const bestLine = pLines[0] || null;
     const bestUci = r.best || (bestLine && Array.isArray(bestLine.pv) && bestLine.pv[0] ? bestLine.pv[0] : null);
     const bestSan = bestUci ? sanOf(Chess, p.fen, bestUci) : '';
@@ -919,8 +1139,6 @@
     const replyFacts = (replyUci && !q.over) ? analyzeTactics(Chess, q.fen, null, replyUci, reply, null) : null;
 
     const myWin = r.wpAfter == null ? 50 : r.wpAfter;
-    const lossVal = Number.isFinite(r.loss) ? r.loss : 0;
-    const lossPts = Math.max(1, Math.round(lossVal));
     const oppGain = facts.pvGain.against;
     const myGainBest = facts.pvGain.best;
     const hangRaw = q.over ? null : (facts.hanging[0] || null);
@@ -937,15 +1155,19 @@
     const moverForcesAfter = facts.mateThreat ? facts.mateThreat.moverForces : 0;
     const bothMateForMover = bestMate > 0 && (facts.kingSafety.isCheckmate || moverForcesAfter > 0 || playedMate > 0);
     const afterMateTotal = playedMate || (moverForcesAfter > 0 ? moverForcesAfter + 1 : 0);
+    const ctx = { prevMove };
     const L = r.label;
-    let body = '', tip = '';
+    let body = '';
 
     if (L === 'book') {
-      body = 'Known opening theory' + (opening ? ' (' + b(opening) + ')' : '') + '. Both sides are on well-tested ground.';
-      tip = 'Fight for the center, develop your minor pieces, and castle early.';
+      const detail = tacticPhrase(facts, 'your', 'the', ctx);
+      if (opening) {
+        body = b(opening) + (detail ? ' — ' + detail + '.' : ' theory.');
+      } else {
+        body = detail ? 'Opening theory — ' + detail + '.' : 'Standard opening theory.';
+      }
     } else if (L === 'forced') {
-      body = 'The only legal move on the board.' + (facts.kingSafety.isCheckmate ? ' It delivers checkmate!' : '');
-      tip = 'When only one move is legal, play it and save your clock for the next choice.';
+      body = facts.kingSafety.isCheckmate ? 'The only legal move — and it delivers checkmate.' : 'The only legal move on the board.';
     } else if (L === 'brilliant') {
       const pl = playedLine || bestLine;
       const netSac = safeNetSacrifice(Chess, p.fen, pl);
@@ -957,149 +1179,139 @@
       const takes = Boolean(thenMove && thenMove.captured && thenMove.to === m.to);
       const sacLabel = sacrificeWords(off, m.piece, m.captured);
       const mateIn = pl && pl.mate != null && pl.mate > 0 ? pl.mate : (moverForcesAfter ? moverForcesAfter + 1 : 0);
-      body = 'You offer ' + b(sacLabel) + ' on purpose. ';
       if (mateIn > 0) {
-        body += takes
-          ? 'If ' + opp + ' captures with ' + b(thenSan) + ', you force checkmate in ' + b(mateIn - 1 > 0 ? mateIn - 1 : 1) + '.'
-          : 'You force checkmate in ' + b(mateIn) + '.';
-      } else if (takes) {
-        body += 'After ' + b(thenSan) + ', your attack and active pieces outweigh the material — still ' + b(evalWord(myWin)) + '.';
+        const rem = mateIn - 1 > 0 ? mateIn - 1 : 1;
+        body = takes && thenSan
+          ? 'Sacrifices ' + b(sacLabel) + ' — if ' + opp + ' takes with ' + b(thenSan) + ', you force mate in ' + b(rem) + '.'
+          : 'Sacrifices ' + b(sacLabel) + ' to force checkmate in ' + b(mateIn) + '.';
+      } else if (takes && thenSan) {
+        body = 'Sacrifices ' + b(sacLabel) + ' — after ' + b(thenSan) + ', your attack and piece activity leave you ' + b(evalWord(myWin)) + '.';
       } else if (thenSan) {
-        body += opp + ' does best to decline with ' + b(thenSan) + ', leaving you ' + b(evalWord(myWin)) + '.';
+        body = 'Sacrifices ' + b(sacLabel) + ' — ' + opp + ' does best to decline with ' + b(thenSan) + ', leaving you ' + b(evalWord(myWin)) + '.';
       } else {
-        body += 'The compensation holds, keeping you ' + b(evalWord(myWin)) + '.';
+        body = 'Sacrifices ' + b(sacLabel) + ' for decisive initiative, staying ' + b(evalWord(myWin)) + '.';
       }
-      tip = 'A sacrifice works when threats, activity, or mate outweigh the material offered.';
     } else if (L === 'great') {
-      const second = pLines[1];
-      const gap = second && R && typeof R.lineWin === 'function' && Number.isFinite(r.wpBest) ? pct(r.wpBest - R.lineWin(second)) : null;
-      const lead = myWin >= 60 ? 'The only move that keeps your edge' : 'The only move that holds this position';
-      const detail = tacticPhrase(facts, 'your', 'the');
-      body = lead + (gap ? ' (others drop ' + b(gap) + ')' : '') + '. ' + (detail ? capFirst(detail) + '.' : 'Every other move loses ground.');
-      tip = 'In sharp spots, check every forcing move — checks, captures, and threats — first.';
+      const detail = tacticPhrase(facts, 'your', 'the', ctx);
+      const lead = myWin >= 60 ? 'The only move that keeps your edge' : 'The only move that holds the position';
+      body = detail ? lead + ' — ' + detail + '.' : lead + '; every other move loses ground.';
     } else if (L === 'tricky') {
-      const detail = tacticPhrase(facts, 'your', 'the');
-      body = 'Sets a tough problem' + (replySan ? ': ' + opp + ' must find ' + b(replySan) : '') + '. ' + (detail ? capFirst(detail) + '.' : 'Most other replies slip.');
-      tip = 'Moves that leave only one safe reply put maximum pressure on your opponent.';
+      const detail = tacticPhrase(facts, 'your', 'the', ctx);
+      body = 'Sets a sharp trap' + (replySan ? ' — ' + opp + ' has to find ' + b(replySan) : '') + '.' +
+        (detail ? ' ' + capFirst(detail) + '.' : '');
     } else if (L === 'best' || L === 'excellent' || L === 'good') {
       if (bothMateForMover && !facts.kingSafety.isCheckmate && L !== 'best') {
-        body = 'Still leads to a forced checkmate.' + (bestSan && bestSan !== m.san && afterMateTotal > bestMate ? ' ' + b(bestSan) + ' mated faster in ' + b(bestMate) + '.' : '');
-        tip = 'Keep checking forcing sequences until the mate is sealed.';
+        body = 'Still forces checkmate' +
+          (bestSan && bestSan !== m.san && afterMateTotal > bestMate ? ', though ' + b(bestSan) + ' mated faster in ' + b(bestMate) : '') + '.';
       } else {
-        const lead = L === 'best'
-          ? 'The strongest move here.'
-          : L === 'excellent'
-            ? 'Almost as good as the best move.'
-            : 'A solid move' + (bestSan && bestSan !== m.san ? ', though ' + b(bestSan) + ' edged ahead' : '') + '.';
-        let detail = tacticPhrase(facts, 'your', 'the');
-        if (!detail) {
-          if (L === 'good' && bestSan && bestSan !== m.san) detail = tacticPhrase(bestFacts, 'your', 'the');
-          if (detail && L === 'good' && bestSan !== m.san) {
-            detail = b(bestSan) + ' ' + detail;
-          } else if (!detail) {
-            detail = myWin >= 70 ? 'keeps your advantage in hand' : myWin <= 30 ? 'makes ' + opp + ' work hard' : 'keeps the balance';
+        const ownDetail = tacticPhrase(facts, 'your', 'the', ctx);
+        const altDetail = (L === 'good' && bestSan && bestSan !== m.san) ? tacticPhrase(bestFacts, 'your', 'the', ctx) : null;
+        if (L === 'good' && bestSan && bestSan !== m.san) {
+          if (ownDetail) {
+            body = capFirst(ownDetail) + ', though ' + b(bestSan) + ' was slightly stronger' +
+              (altDetail && altDetail !== ownDetail ? ' (' + altDetail + ')' : '') + '.';
+          } else if (altDetail) {
+            body = 'Playable, though ' + b(bestSan) + ' was stronger — it ' + altDetail + '.';
+          } else {
+            body = 'Solid move, though ' + b(bestSan) + ' kept a slightly tighter grip.';
           }
+        } else if (ownDetail) {
+          body = capFirst(ownDetail) + '.';
+        } else {
+          body = myWin >= 75
+            ? 'Keeps full control and shuts down ' + opp + '’s counterplay.'
+            : myWin <= 25
+              ? 'Puts up the toughest resistance available.'
+              : 'Improves piece coordination and keeps the position balanced.';
         }
-        body = lead + ' ' + (detail.startsWith('<b>') ? detail : capFirst(detail)) + '.';
-        if (L === 'good' && lossPts >= 3) body += ' Costs about ' + lossPts + '% winning chances.';
-        if (facts.kingSafety.isCheckmate) tip = 'Checkmate ends the game immediately — always scan forcing checks first.';
-        else if (moverForcesAfter > 0 || bothMateForMover) tip = 'Keep checking forcing sequences until the mate is sealed.';
-        else if (facts.fork) tip = 'Double attacks force the opponent to give up one of the two targets.';
-        else if (facts.pin.length) tip = 'Pins freeze key defenders — pile up pressure along the line.';
-        else if (facts.discovered.some((d) => d.isCheck)) tip = 'A discovered check wins a tempo while the moving piece attacks elsewhere.';
-        else if (facts.castle) tip = 'Castling protects your king and connects your rooks.';
-        else if (facts.passedPawn.some((pp) => pp.pushed || (pp.isNew && pp.notable))) tip = 'Passed pawns force defenders back — push them carefully with support.';
-        else tip = myWin >= 70 ? 'Keep your pieces active and deny counterplay.' : 'Stay active and look for your opponent’s next threat.';
       }
     } else if (bothMateForMover) {
-      body = 'Still leads to a forced checkmate.' + (bestSan && bestSan !== m.san && afterMateTotal > bestMate ? ' ' + b(bestSan) + ' mated faster in ' + b(bestMate) + '.' : '');
-      tip = 'When you have multiple forced mates, pick the shortest one you can calculate cleanly.';
+      body = 'Still forces checkmate' +
+        (bestSan && bestSan !== m.san && afterMateTotal > bestMate ? ', though ' + b(bestSan) + ' mated faster in ' + b(bestMate) : '') + '.';
     } else {
       /* inaccuracy, mistake, miss, blunder */
       const lost = r.wpBest <= 10;
-      const sev = lost
-        ? 'Understandable in a tough spot.'
-        : L === 'blunder'
-          ? 'A serious blunder.'
-          : L === 'mistake'
-            ? 'This is a mistake.'
-            : L === 'miss'
-              ? 'A missed chance.'
-              : 'A small slip.';
-
-      let reason = '';
-      const bestPhrase = bestSan ? tacticPhrase(bestFacts, 'your', 'the') : null;
-      const replyPhrase = replySan ? tacticPhrase(replyFacts, oppPoss, 'your') : null;
-      const bestIsTactical = bestFacts && (
+      const bestPhrase = bestSan ? tacticPhrase(bestFacts, 'your', 'the', ctx) : null;
+      const replyPhrase = replySan ? tacticPhrase(replyFacts, oppPoss, 'your', { prevMove: m }) : null;
+      const bestIsTactical = Boolean(bestFacts && (
         bestFacts.fork || bestFacts.pin.length || bestFacts.discovered.length ||
         bestFacts.passedPawn.some((pp) => pp.pushed) || myGainBest >= 2.5
-      );
-      const replyIsTactical = replyFacts && (
+      ));
+      const replyIsTactical = Boolean(replyFacts && (
         replyFacts.fork || replyFacts.pin.length || replyFacts.discovered.length
-      );
+      ));
+
+      const altFollow = (!lost && bestSan && bestSan !== m.san)
+        ? (' ' + b(bestSan) + (bestPhrase ? ' ' + bestPhrase : ' was stronger') + '.')
+        : '';
 
       if (bestMate && !bothMateForMover && !facts.kingSafety.isCheckmate && !moverForcesAfter) {
-        reason = b(bestSan) + ' forced checkmate in ' + b(bestMate) + '.';
+        body = bestMate === 1
+          ? 'Missed checkmate in one with ' + b(bestSan) + '.'
+          : 'Missed forced checkmate in ' + b(bestMate) + ' starting with ' + b(bestSan) + '.';
       } else if (againstMate && replySan) {
-        reason = 'Allows ' + b(replySan) + ', forcing checkmate in ' + b(againstMate) + '.';
+        body = againstMate === 1
+          ? 'Walks into checkmate with ' + b(replySan) + '.'
+          : 'Allows ' + b(replySan) + ', forcing checkmate in ' + b(againstMate) + '.';
+        if (!lost && bestSan && bestSan !== m.san) body += ' ' + b(bestSan) + ' kept the king alive.';
       } else if (L === 'miss' && bestSan && bestIsTactical) {
-        reason = bestFacts.fork || bestFacts.pin.length || bestFacts.discovered.length
-          ? 'After ' + opp + '’s slip, ' + b(bestSan) + ' ' + bestPhrase + '.'
-          : 'You could win ' + gainWords(myGainBest) + ' with ' + b(bestSan) + '.';
+        body = (bestFacts.fork || bestFacts.pin.length || bestFacts.discovered.length)
+          ? 'Missed ' + b(bestSan) + ', which ' + bestPhrase + '.'
+          : 'Missed ' + b(bestSan) + ', winning ' + gainWords(myGainBest) + '.';
       } else if (oppGain >= 2.5 && replyMove && replyMove.captured && replySan) {
-        reason = 'Lets ' + opp + ' play ' + b(replySan) + ' and win ' + gainWords(oppGain, replyMove.captured, replyMove.piece) + '.';
+        body = replyMove.to === m.to
+          ? 'Drops the ' + NAME[replyMove.captured] + ' on ' + b(m.to) + ' to ' + b(replySan) + '.'
+          : 'Allows ' + b(replySan) + ', winning ' + gainWords(oppGain, replyMove.captured, replyMove.piece) + '.';
+        if (!lost && bestSan && bestSan !== m.san) body += ' ' + b(bestSan) + ' was safer.';
       } else if (hang && hang.gain >= 2.5) {
-        reason = hang.defended
-          ? 'Puts your ' + NAME[hang.piece] + ' on ' + b(hang.square) + ' under attack by ' + art(NAME[hang.by]) + ' (' + b(hang.san) + '), losing ' + gainWords(hang.gain, hang.piece, hang.by) + '.'
-          : 'Leaves your ' + NAME[hang.piece] + ' on ' + b(hang.square) + ' undefended (' + b(hang.san) + ').';
+        body = hang.defended
+          ? 'Drops ' + gainWords(hang.gain, hang.piece, hang.by) + ' after ' + b(hang.san) + '.'
+          : 'Leaves the ' + NAME[hang.piece] + ' on ' + b(hang.square) + ' hanging to ' + b(hang.san) + '.';
+        if (!lost && bestSan && bestSan !== m.san) body += ' ' + b(bestSan) + ' kept everything safe.';
       } else if (replyIsTactical && replySan && replyPhrase) {
-        reason = 'Allows ' + b(replySan) + ', which ' + replyPhrase + '.';
+        body = 'Allows ' + b(replySan) + ', which ' + replyPhrase + '.';
+        if (!lost && bestSan && bestSan !== m.san) body += ' ' + b(bestSan) + ' prevented it.';
+      } else if (oppGain >= 2.5 && replySan) {
+        body = 'Allows ' + b(replySan) + ', winning ' + words(oppGain) + ' in the follow-up.';
+        if (!lost && bestSan && bestSan !== m.san) body += ' ' + b(bestSan) + ' avoided the tactic.';
       } else if (myGainBest >= 2.5 && bestSan) {
-        reason = b(bestSan) + ' won ' + words(myGainBest) + (bestPhrase ? ' — it ' + bestPhrase : '') + '.';
+        body = b(bestSan) + ' won ' + words(myGainBest) + (bestPhrase ? ' (' + bestPhrase + ')' : '') + '.';
       } else if (bestIsTactical && bestSan && bestPhrase) {
-        reason = b(bestSan) + ' was stronger: it ' + bestPhrase + '.';
+        body = b(bestSan) + ' was much stronger — it ' + bestPhrase + '.';
       } else if (hang && hang.gain >= 1) {
-        reason = hang.defended
-          ? 'Lets ' + opp + ' play ' + b(hang.san) + ', winning ' + gainWords(hang.gain, hang.piece, hang.by) + '.'
-          : 'Leaves your ' + NAME[hang.piece] + ' on ' + b(hang.square) + ' undefended (' + b(hang.san) + ').';
+        body = 'Drops the ' + NAME[hang.piece] + ' on ' + b(hang.square) + ' to ' + b(hang.san) + '.' + altFollow;
       } else if (facts.kingSafety.shieldExposed) {
-        reason = 'Exposes the pawn shield in front of your king.' + (bestSan ? ' ' + b(bestSan) + ' was safer.' : '');
+        body = 'Weakens the pawns shielding your king' + (replySan ? ', inviting ' + b(replySan) : '') + '.' +
+          (!lost && bestSan && bestSan !== m.san ? ' ' + b(bestSan) + ' was safer.' : '');
+      } else if (facts.kingSafety.lostCastlingRight) {
+        body = 'Gives up castling rights unnecessarily.' + altFollow;
       } else if (L === 'miss' && bestSan) {
-        reason = opp + '’s last move slipped, and ' + b(bestSan) + (bestPhrase ? ' ' + bestPhrase : ' was much stronger') + '.';
+        body = 'Missed a chance to punish ' + opp + '’s slip — ' + b(bestSan) + (bestPhrase ? ' ' + bestPhrase : ' was much stronger') + '.';
+      } else if (lost) {
+        body = 'Tough position — ' + (bestSan ? b(bestSan) + ' offered the best chance to resist.' : 'few good options remain.');
+      } else if (bestSan && bestPhrase) {
+        body = b(bestSan) + ' was stronger — it ' + bestPhrase + '.';
+      } else if (replySan && replyPhrase) {
+        body = 'Lets ' + opp + ' play ' + b(replySan) + ', which ' + replyPhrase + '.' +
+          (bestSan && bestSan !== m.san ? ' ' + b(bestSan) + ' was more accurate.' : '');
       } else if (bestSan) {
-        reason = b(bestSan) + ' was stronger' + (bestPhrase ? ': it ' + bestPhrase : '') + '.';
-        if (replySan && replyPhrase && !lost) reason += ' ' + opp + ' replies ' + b(replySan) + '.';
+        const ew0 = evalWord(r.wpBest), ew1 = evalWord(r.wpAfter);
+        body = b(bestSan) + ' was more accurate' +
+          (ew0 !== ew1 ? ', keeping the game ' + b(ew0) + ' instead of ' + b(ew1) : '') + '.';
+      } else {
+        body = 'Loses some of your control over the position.';
       }
-
-      const ew0 = evalWord(r.wpBest), ew1 = evalWord(r.wpAfter);
-      const swing = (lost || (againstMate > 0 && lossVal < 2))
-        ? ''
-        : (ew0 === ew1
-            ? ' Still ' + b(ew1) + ', down ' + lossPts + '% winning chances.'
-            : ' Drops from ' + b(ew0) + ' to ' + b(ew1) + '.');
-      const missedNote = (!lost && prev && ['mistake', 'blunder', 'inaccuracy'].includes(prev.label) && L !== 'miss' && prev.color !== r.color)
-        ? ' ' + opp + ' had just slipped.'
-        : '';
-      body = sev + (reason ? ' ' + reason : '') + swing + missedNote;
-
-      if (lost) tip = 'In tough spots, protect your pieces and make your opponent find accurate moves.';
-      else if (bestMate || againstMate) tip = 'Scan checks and king threats on both sides before every move.';
-      else if (hang && hang.gain >= 1) tip = 'Before moving, check if any piece you move or leave behind is undefended.';
-      else if (oppGain >= 2.5 || replyIsTactical) tip = 'Ask what your opponent threatens next — especially checks, forks, and pins.';
-      else if (bestIsTactical) tip = 'Look for forcing moves — forks, pins, discovered attacks — before quiet ones.';
-      else if (facts.kingSafety.shieldExposed) tip = 'Keep the pawns in front of your castled king intact unless you gain something concrete.';
-      else tip = 'Compare two candidate moves before playing, especially in calm positions.';
     }
 
     const title = pickTitle(L, facts, hang, oppGain, bestMate, againstMate, bothMateForMover);
-    return { title, body, tip, facts };
+    return { title, body, tip: '', facts };
   }
 
-  /* a few lines for the summary: where the game turned */
+  /* Summary turning points */
   function takeaways(Chess, game, results, summary, opening) {
     const out = [];
     if (!game || !Array.isArray(game.moves) || !Array.isArray(results)) return out;
-    const n = results.length; if (!n) return out;
+    if (!results.length) return out;
     let worst = -1, best = -1;
     results.forEach((r, i) => {
       if (!r) return;

@@ -1172,15 +1172,13 @@
     const shareBtn = window.ShareCard
       ? '<button class="btn-share-ic" id="btnShareMoment" type="button" aria-label="Share Moment" title="Share Moment card"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v13"/></svg></button>'
       : '';
-    const showDexPlay = !p.over && (r.label === 'blunder' || r.label === 'miss' || isEndgameMoment(p, S.ply));
-    const ideaBtn = ex.tip ? '<button class="btn-idea-tog" id="btnIdeaTog" type="button" aria-expanded="false">Idea ▾</button>' : '';
+        const showDexPlay = !p.over && (r.label === 'blunder' || r.label === 'miss' || isEndgameMoment(p, S.ply));
     const playBtn = showDexPlay ? '<button class="btn-dex-play" id="btnDexPlay" type="button" title="Play from here vs bot">Play here</button>' : '';
     const showBtn = spec ? '<button class="btn-show-moves' + (spec.warn ? ' warn' : '') + '" id="btnShowMoves" type="button" title="Play ' + esc(spec.title.toLowerCase()) + '">Show Moves</button>' : '';
-    const btnsHtml = bmBtn || shareBtn || ideaBtn || playBtn || showBtn ? '<span class="bubble-btns">' + bmBtn + shareBtn + ideaBtn + playBtn + showBtn + '</span>' : '';
-    const footHtml = ex.tip || btnsHtml
-      ? '<div class="bubble-foot' + (ex.tip ? '' : ' only-btn') + '">' + (ex.tip ? '<div class="tip"><b>Idea</b> ' + ex.tip + '</div>' : '') + btnsHtml + '</div>'
-      : '';
+    const btnsHtml = bmBtn || shareBtn || playBtn || showBtn ? '<span class="bubble-btns">' + bmBtn + shareBtn + playBtn + showBtn + '</span>' : '';
+    const footHtml = btnsHtml ? '<div class="bubble-foot only-btn">' + btnsHtml + '</div>' : '';
     b.innerHTML = '<div class="head">' + badge(r.label) + '<span class="t">' + fig(m.san) + ' ' + L.say + '</span><span class="ev">' + R.evalText(liveEval) + '</span></div><div class="sub">' + sub + '</div>' + footHtml;
+
     const smBtn = $('#btnShowMoves');
     if (smBtn && spec) {
       smBtn.onclick = () => startPreview(spec.fen, spec.pv, { title: spec.title, autoPlay: true, maxPlies: Math.min(5, spec.pv.length), line: spec.line });
@@ -1229,17 +1227,6 @@
     if (dpBtn) dpBtn.onclick = enterPlayBot;
     const shmBtn = $('#btnShareMoment');
     if (shmBtn) shmBtn.onclick = openShareMoment;
-        const ideaEl = $('#btnIdeaTog');
-    if (ideaEl) {
-      ideaEl.onclick = () => {
-        const foot = ideaEl.closest('.bubble-foot');
-        if (!foot) return;
-        const open = foot.classList.toggle('idea-open');
-        ideaEl.setAttribute('aria-expanded', String(open));
-        ideaEl.textContent = open ? 'Idea ▴' : 'Idea ▾';
-      };
-    }
-
     b.scrollTop = 0;
   }
   function renderLines() {
@@ -3081,7 +3068,7 @@
           badgeGlyphOrText: badgeGlyphFor(r.label),
           san: sanFull,
           headline: sanFull + ' ' + L.say,
-          ideaText: stripHtmlPlain(ex.tip || ex.body),
+          ideaText: stripHtmlPlain(ex.body),
           evalText: R.evalText(liveEval),
           whiteName,
           whiteElo,
