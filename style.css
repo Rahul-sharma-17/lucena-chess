@@ -2930,3 +2930,208 @@ body.in-mistakes .mispanel { order: 1; }
 #viewSummary #sumOpening:empty {
   display: none;
 }
+
+/* =====================================================================
+   Zero-Scroll Mobile Review Layout & Bubble-Foot Fix
+   ===================================================================== */
+
+/* Prevent .tip from ever getting crushed into a narrow column at any width */
+.bubble-foot {
+  flex-wrap: wrap;
+}
+.bubble-foot .tip {
+  flex: 1 1 180px;
+}
+.btn-idea-tog {
+  display: none;
+}
+
+@media (max-width: 559px) {
+  .brand {
+    margin-right: auto;
+  }
+}
+
+@media (max-width: 979px) {
+  /* Reclaim vertical room on mobile review */
+  body.in-review .top {
+    height: 44px;
+  }
+  body.in-review main {
+    padding: 6px 8px 16px;
+  }
+  body.in-review .status {
+    display: none;
+  }
+  body.in-review .stage {
+    gap: 6px;
+  }
+
+  /* Flatten #viewReview wrappers so sections reorder cleanly around #boardCol */
+  body.in-review #viewReview:not([hidden]),
+  body.in-review #viewReview:not([hidden]) > .panel {
+    display: contents;
+  }
+
+  /* 1. Compact Coach strip at the top */
+  body.in-review #viewReview > .coach {
+    order: 1;
+    gap: 8px;
+    min-height: 0;
+    align-items: flex-start;
+  }
+  body.in-review #viewReview > .coach .face {
+    width: 44px;
+    height: 44px;
+    margin-top: 2px;
+  }
+  body.in-review #viewReview .bubble {
+    min-height: 0;
+    padding: 8px 10px;
+    gap: 4px;
+    border-radius: 12px;
+  }
+  body.in-review #viewReview .bubble .head {
+    font-size: 13.5px;
+    gap: 6px;
+  }
+  body.in-review #viewReview .bubble .head .lb {
+    width: 20px;
+    height: 20px;
+    font-size: 9.5px;
+  }
+  body.in-review #viewReview .bubble .sub {
+    font-size: 12px;
+    line-height: 1.32;
+  }
+
+  /* Clean full-width footer: controls on row 1, Idea expands full-width underneath */
+  body.in-review #viewReview .bubble-foot {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    margin-top: 2px;
+    padding-top: 5px;
+  }
+  body.in-review #viewReview .bubble-foot.only-btn {
+    padding-top: 4px;
+  }
+  body.in-review #viewReview .bubble-btns {
+    order: 1;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    width: 100%;
+  }
+  body.in-review #viewReview .btn-dex-play {
+    display: none; /* already available in #revActions below */
+  }
+  body.in-review #viewReview .btn-show-moves {
+    margin-left: auto;
+    min-height: 26px;
+    padding: 0 10px;
+  }
+  body.in-review #viewReview .btn-idea-tog {
+    display: inline-flex;
+    align-items: center;
+    min-height: 26px;
+    padding: 0 8px;
+    border-radius: 6px;
+    border: 1px solid rgba(242, 184, 75, 0.38);
+    background: rgba(242, 184, 75, 0.12);
+    color: #F5CE7A;
+    font-family: var(--font-display);
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  body.in-review #viewReview .btn-idea-tog[aria-expanded="true"] {
+    background: rgba(242, 184, 75, 0.24);
+    color: #FFFFFF;
+  }
+  body.in-review #viewReview .bubble-foot .tip {
+    order: 2;
+    display: none;
+    flex: none;
+    padding-top: 5px;
+    border-top: 1px solid var(--line);
+    font-size: 12px;
+    line-height: 1.35;
+  }
+  body.in-review #viewReview .bubble-foot.idea-open .tip {
+    display: block;
+  }
+
+  /* 2. Active mode banners right above the board */
+  body.in-review #freeBar,
+  body.in-review #previewBar {
+    order: 2;
+  }
+
+  /* 3. Board centered and height-capped so Coach + Board + Controls fit in 1 screen */
+  body.in-review #boardCol {
+    order: 3;
+    width: 100%;
+    max-width: min(100%, 560px, calc(100vh - 245px));
+    max-width: min(100%, 560px, calc(100dvh - 245px));
+    margin: 0 auto;
+    gap: 4px;
+  }
+  body.in-review #boardCol .pstrip {
+    height: 26px;
+    min-height: 26px;
+    max-height: 26px;
+  }
+  body.in-review #boardCol .boardrow {
+    gap: 6px;
+  }
+  body.in-review #boardCol .evalbar {
+    width: 20px;
+  }
+
+  /* 4. Sticky transport bar locked right below the board at thumb reach */
+  body.in-review #revControls {
+    order: 4;
+    position: sticky;
+    bottom: 0;
+    z-index: 15;
+    margin: 0 -8px;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    background: rgba(22, 21, 18, 0.96);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border-top: 1px solid var(--line);
+  }
+  body.in-review #playBotBar {
+    order: 4;
+  }
+
+  /* 5–9. Secondary review tools cleanly below the fold */
+  body.in-review #moves {
+    order: 5;
+  }
+  body.in-review #revActions {
+    order: 6;
+  }
+  body.in-review #graphCard {
+    order: 7;
+  }
+  body.in-review #linesDrawer {
+    order: 8;
+  }
+  body.in-review .panel-affil {
+    order: 9;
+  }
+}
+
+@media (max-width: 599px) {
+  body.in-review #revActions.actions.actions-6 {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+  body.in-review #revActions.actions.actions-6 .btn {
+    font-size: 11.5px;
+    min-height: 46px;
+    padding: 5px 4px;
+  }
+}
